@@ -52,8 +52,8 @@
     {
       "parameters": {
         "content": "## \ud83d\udcca Save, Export & Notify\nDedupes into the Jobs sheet (matched on Job ID), then exports the whole sheet as .xlsx and emails it.",
-        "height": 300,
-        "width": 900,
+        "height": 540,
+        "width": 1124,
         "color": 5
       },
       "id": "note_save_export",
@@ -399,8 +399,8 @@
     {
       "parameters": {
         "sendTo": "REPLACE_WITH_RECIPIENT_EMAIL@example.com",
-        "subject": "=LinkedIn Job Search Results - {{ $now.format('yyyy-MM-dd') }}",
-        "message": "Attached is the current full export of the LinkedIn Job Search Google Sheet.",
+        "subject": "=LinkedIn Job Search - Top Matches - {{ $now.format('yyyy-MM-dd') }}",
+        "message": "={{ $json.digestHtml }}",
         "options": {
           "attachmentsUi": {
             "attachmentsBinary": [
@@ -419,8 +419,8 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        2480,
-        32
+        2656,
+        128
       ],
       "credentials": {
         "gmailOAuth2": {
@@ -784,6 +784,66 @@
         -32
       ],
       "notes": "Re-attaches original job fields (lost when the HTTP node replaced them with Claude's response) by index-matching back to 'Build Fit Scoring Prompt', then merges in the parsed fitScore/fitReason."
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Jobs",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "sheets_get_all_jobs",
+      "name": "Get All Jobs for Digest",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2032,
+        224
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Reads every row currently in the Jobs tab (not just this run's new rows) so the digest always reflects the best matches found so far, not only today's additions."
+    },
+    {
+      "parameters": {
+        "jsCode": "function esc(s) {\n  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n}\n\nconst rows = $input.all().map(item => item.json);\nconst ranked = rows\n  .map(r => ({ ...r, _score: parseFloat(r['Fit Score']) }))\n  .filter(r => !Number.isNaN(r._score))\n  .sort((a, b) => b._score - a._score)\n  .slice(0, 10);\n\nconst items = ranked.map((job, i) => (\n  `<li style=\"margin-bottom:14px;\">` +\n  `<strong>${esc(job['Title'])}</strong> at ${esc(job['Company'])} (${esc(job['Location'])}) ` +\n  `&mdash; Fit Score: ${esc(job['Fit Score'])}/100<br/>` +\n  `<em>${esc(job['Fit Reason'])}</em><br/>` +\n  `<a href=\"${job['Apply Link']}\">Apply</a>` +\n  `</li>`\n));\n\nconst digestHtml = ranked.length\n  ? `<h2>Top ${ranked.length} Job Matches</h2><ol>${items.join('')}</ol><p>Full export attached below.</p>`\n  : `<p>No fit-scored jobs yet. Full export attached below.</p>`;\n\nreturn [{ json: { digestHtml } }];"
+      },
+      "id": "code_build_digest",
+      "name": "Build Top Matches Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        224
+      ],
+      "notes": "Ranks every row in the Jobs tab by Fit Score (descending), takes the top 10, and builds an HTML list used as the email body. Rows without a numeric Fit Score (e.g. from before fit scoring existed) are excluded."
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "merge_digest_file",
+      "name": "Merge Digest and File",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2416,
+        128
+      ],
+      "notes": "Waits for BOTH the Excel export (binary file) and the top-10 digest (digestHtml) before Email Excel Report runs -- without this, the two parallel branches from 'Collapse to One Run' could finish in either order and the email might fire before the digest was ready."
     }
   ],
   "connections": {
@@ -860,6 +920,11 @@
             "node": "Export Sheet as Excel",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Get All Jobs for Digest",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -868,7 +933,7 @@
       "main": [
         [
           {
-            "node": "Email Excel Report",
+            "node": "Merge Digest and File",
             "type": "main",
             "index": 0
           }
@@ -979,6 +1044,39 @@
         [
           {
             "node": "Append or Update in Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Jobs for Digest": {
+      "main": [
+        [
+          {
+            "node": "Build Top Matches Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Top Matches Digest": {
+      "main": [
+        [
+          {
+            "node": "Merge Digest and File",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Digest and File": {
+      "main": [
+        [
+          {
+            "node": "Email Excel Report",
             "type": "main",
             "index": 0
           }

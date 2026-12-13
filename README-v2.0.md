@@ -6,12 +6,15 @@
 An n8n workflow, built and operated with Claude Code, that derives job-search targeting from
 your CV, searches LinkedIn for matching roles, **scores each result for fit against your CV**,
 writes new postings (with apply links, fit score, and fit reason) into a Google Sheet, and
-emails a full Excel export of that sheet after each run.
+emails a **top-10-matches digest plus a full Excel export** of that sheet after each run.
 
 ## What's new in v2.0
 
 - **Fit scoring**: every scraped job is now scored 0–100 against your CV by Claude, with a
   one-line reason, before being written to the sheet (`Fit Score` / `Fit Reason` columns).
+- **Top 10 matches digest**: the email body is now an HTML list of the 10 highest-fit-scored
+  jobs across the *entire* Jobs sheet (not just this run's new rows) — title, company,
+  location, score, reason, and apply link — with the full spreadsheet still attached.
 - The CV-profile sub-flow now also saves your raw CV text to the **Profile** tab, so the daily
   pipeline can reuse it for scoring without re-reading the CV Text node directly.
 - The Apify HTTP node's timeout was raised from 180s to 300s — widening the title/location
@@ -32,7 +35,9 @@ emails a full Excel export of that sheet after each run.
 5. **Scores each posting for fit** against your CV (0–100 + a one-line reason) via Claude.
 6. Appends new postings to a Google Sheet, updating existing rows instead of duplicating
    them on re-runs (matched by job ID) — now including the fit score/reason.
-7. Exports the sheet as an `.xlsx` file and emails it as an attachment.
+7. Ranks every row in the sheet by fit score and builds an HTML digest of the top 10.
+8. Exports the sheet as an `.xlsx` file and emails the digest (as the body) with that file
+   attached.
 
 ## Project structure
 
@@ -77,12 +82,18 @@ Manual Run ───────┘                                             
                                                                        │
                                                                        v
                                                               Collapse to One Run
-                                                                       │
-                                                                       v
-                                                             Export Sheet as Excel
-                                                                       │
-                                                                       v
-                                                               Email Excel Report
+                                                                     ┌─┴─┐
+                                                                     v   v
+                                                    Export Sheet as Excel   Get All Jobs for Digest
+                                                                     │              │
+                                                                     │              v
+                                                                     │     Build Top Matches Digest
+                                                                     └──────┬───────┘
+                                                                            v
+                                                                 Merge Digest and File
+                                                                            │
+                                                                            v
+                                                                    Email Excel Report
 ```
 
 **CV → search profile sub-flow** (run manually, only when your CV changes):
@@ -109,9 +120,12 @@ Build Search Profile ──> CV Text ──> Build CV Prompt ──> Ask Claude 
 | **Ask Claude to Score Fit** | Calls Claude (Haiku — cheaper, since this runs once per scraped job) for `{fitScore, fitReason}` JSON. |
 | **Parse Fit Score** | Code node — parses the response and re-attaches the original job fields (lost when the HTTP node replaced them) by matching back to `Build Fit Scoring Prompt`. |
 | **Append or Update in Sheet** | Writes rows to Google Sheets, matched/deduplicated on `Job ID`, now including `Fit Score`/`Fit Reason`. |
-| **Collapse to One Run** | Aggregate node — collapses however many rows were just written into a single item, so the steps below run once per workflow execution, not once per job row. |
+| **Collapse to One Run** | Aggregate node — collapses however many rows were just written into a single item, so the steps below run once per workflow execution, not once per job row. Fans out to two parallel branches below. |
 | **Export Sheet as Excel** | Downloads the Google Sheet via the Drive API, converted to `.xlsx`. |
-| **Email Excel Report** | Sends that `.xlsx` as an email attachment. |
+| **Get All Jobs for Digest** | Reads every row currently in the Jobs tab (not just this run's), so the digest reflects the best matches found so far overall. |
+| **Build Top Matches Digest** | Code node — ranks all rows by `Fit Score` descending, takes the top 10, builds an HTML list (title/company/location/score/reason/apply link). Rows without a numeric Fit Score are excluded. |
+| **Merge Digest and File** | Combine-by-position Merge node — waits for both parallel branches (the Excel file and the digest) before continuing, so the email can't fire before the digest is ready. |
+| **Email Excel Report** | Sends the HTML digest as the email body, with the `.xlsx` export attached. |
 | **Build Search Profile** | Manual trigger for the CV sub-flow — run it once, and again any time your CV changes. |
 | **CV Text** | Holds your pasted CV text — edit this field directly when your CV changes. |
 | **Build CV Prompt** | Code node — builds the prompt sent to Claude, embedding your CV text. |
@@ -173,12 +187,14 @@ and fit scoring) can reuse the same Header Auth credential.
   pasted into **CV Text**, not the placeholder) before the main pipeline has anything to read.
 - Fit scoring runs once per scraped job every run — at higher `rows`/title/location volume this
   means more Claude API calls (and cost), even though Haiku keeps it cheap.
+- The top-10 digest ranks the *entire* Jobs sheet every run (a full sheet read), not just new
+  rows — fine at personal-use volume, but would need pagination/limits at large scale.
 - Scraping LinkedIn via a third-party actor is against LinkedIn's Terms of Service. This setup
   is intended for personal, low-volume job search use.
 
 ## Ideas for further personalization (not yet built)
 
-Fit scoring (previously #1 on this list) is now built. Remaining backlog:
+Fit scoring and the top-10 digest (previously #1 and #8 on this list) are now built. Remaining backlog:
 
 1. Resume bullet / "why I'm a fit" snippet generation for high-scoring postings.
 2. Draft (not auto-send) outreach messages / cover letters for top matches.
@@ -187,9 +203,7 @@ Fit scoring (previously #1 on this list) is now built. Remaining backlog:
 5. Application status tracking column + stale-lead nudges.
 6. Salary-based filtering/sorting using the fields the actor already returns.
 7. Additional sources beyond LinkedIn (Indeed, Wellfound, direct company career pages).
-8. A "top 5 matches today" digest email (sorted by Fit Score) instead of/alongside the full
-   sheet export — now that fit scores exist, this is easy to build.
-9. Interview-prep generation once a posting is marked "Interviewing."
+8. Interview-prep generation once a posting is marked "Interviewing."
 
 ## Setup (from scratch)
 
