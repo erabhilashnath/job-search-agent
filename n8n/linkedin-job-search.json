@@ -1,0 +1,258 @@
+{
+  "name": "LinkedIn Job Search",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "trigger_schedule",
+      "name": "Daily Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {},
+      "id": "trigger_manual",
+      "name": "Manual Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 180]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p1",
+              "name": "jobTitle",
+              "type": "string",
+              "value": "Software Engineer, Backend Engineer"
+            },
+            {
+              "id": "p2",
+              "name": "jobLocation",
+              "type": "string",
+              "value": "United States, Remote"
+            },
+            {
+              "id": "p3",
+              "name": "rows",
+              "type": "number",
+              "value": 50
+            },
+            {
+              "id": "p4",
+              "name": "publishedAt",
+              "type": "string",
+              "value": "r604800"
+            },
+            {
+              "id": "p5",
+              "name": "experience",
+              "type": "number",
+              "value": 5
+            }
+          ]
+        }
+      },
+      "id": "set_params",
+      "name": "Search Params",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [260, 90],
+      "notes": "jobTitle / jobLocation accept comma-separated lists (each title x location combo counts as one Apify search). publishedAt uses LinkedIn's time-posted codes: r86400=24h, r604800=past week, r2592000=past month, \"\"=any time. experience is your years of experience, mapped to a LinkedIn experience-level filter downstream."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/bebity~linkedin-jobs-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  \"titles\": $json.jobTitle.split(',').map(s => s.trim()),\n  \"locations\": $json.jobLocation.split(',').map(s => s.trim()),\n  \"rows\": $json.rows,\n  \"publishedAt\": $json.publishedAt,\n  \"experienceLevels\": [$json.experience >= 10 ? \"5\" : $json.experience >= 5 ? \"4\" : $json.experience >= 2 ? \"3\" : $json.experience >= 1 ? \"2\" : \"1\"]\n} }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "http_apify",
+      "name": "Run Apify LinkedIn Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 90],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Apify API Token"
+        }
+      },
+      "notes": "Credential must send header: Authorization: Bearer <your Apify API token>. Create under n8n Credentials > Header Auth, name it 'Apify API Token', Name=Authorization, Value=Bearer <token>. NOTE: multiple titles/locations multiply the number of searches run (title count x location count), each costing up to 'rows' results against the sync timeout below -- keep rows modest if you widen title/location lists."
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map(item => {\n  const job = item.json;\n  return {\n    json: {\n      jobId: job.id,\n      title: job.title,\n      company: job.companyName,\n      location: job.location,\n      workType: job.workType || '',\n      contractType: job.contractType || '',\n      postedTime: job.postedTime || '',\n      publishedAt: job.publishedAt || '',\n      applyLink: job.applyUrl || job.jobUrl,\n      jobUrl: job.jobUrl,\n      dateAdded: new Date().toISOString().slice(0, 10)\n    }\n  };\n});"
+      },
+      "id": "code_normalize",
+      "name": "Normalize Jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [740, 90]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Jobs",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": ["Job ID"],
+          "value": {
+            "Job ID": "={{ $json.jobId }}",
+            "Title": "={{ $json.title }}",
+            "Company": "={{ $json.company }}",
+            "Location": "={{ $json.location }}",
+            "Work Type": "={{ $json.workType }}",
+            "Contract Type": "={{ $json.contractType }}",
+            "Posted": "={{ $json.postedTime }}",
+            "Apply Link": "={{ $json.applyLink }}",
+            "LinkedIn URL": "={{ $json.jobUrl }}",
+            "Date Added": "={{ $json.dateAdded }}"
+          }
+        }
+      },
+      "id": "sheets_append",
+      "name": "Append or Update in Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [980, 90],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "After import: open this node, pick your Google Sheets credential, select your actual sheet/tab, and re-map the columns using the UI column picker (the column list above is a template). Make sure 'Job ID' is set as the matching column so re-runs update instead of duplicating. Re-selecting the sheet via the picker resets Operation/Columns -- re-set Operation to 'Append or Update Row' afterwards if that happens."
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "id": "agg_single",
+      "name": "Collapse to One Run",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [1220, 90],
+      "notes": "Without this, the export+email nodes below would run once PER job row appended this run (n8n action nodes execute once per input item), sending one duplicate email per new job. This collapses N appended rows into a single item so export+email fires at most once per workflow run."
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "options": {
+          "googleFileConversion": {
+            "conversion": {
+              "sheetsToFormat": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+          }
+        }
+      },
+      "id": "drive_export",
+      "name": "Export Sheet as Excel",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [1460, 90],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Google Drive account"
+        }
+      },
+      "notes": "Downloads the whole Google Sheet (same file ID as the Sheets node above), converted to .xlsx via Google Drive's export API. Needs its own Google Drive OAuth2 credential (same Google account as Sheets is fine, but it's a separate credential entry in n8n). Limitation: only fires if >=1 new job was appended this run -- on a zero-new-jobs run, no email goes out."
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "REPLACE_WITH_RECIPIENT_EMAIL@example.com",
+        "subject": "=LinkedIn Job Search Results - {{ $now.format('yyyy-MM-dd') }}",
+        "message": "Attached is the current full export of the LinkedIn Job Search Google Sheet.",
+        "options": {
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      },
+      "id": "gmail_send",
+      "name": "Email Excel Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1700, 90],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      },
+      "notes": "Needs a Gmail OAuth2 credential (the sending account). Set sendTo to your real recipient address."
+    }
+  ],
+  "connections": {
+    "Daily Schedule": {
+      "main": [[{ "node": "Search Params", "type": "main", "index": 0 }]]
+    },
+    "Manual Run": {
+      "main": [[{ "node": "Search Params", "type": "main", "index": 0 }]]
+    },
+    "Search Params": {
+      "main": [[{ "node": "Run Apify LinkedIn Scraper", "type": "main", "index": 0 }]]
+    },
+    "Run Apify LinkedIn Scraper": {
+      "main": [[{ "node": "Normalize Jobs", "type": "main", "index": 0 }]]
+    },
+    "Normalize Jobs": {
+      "main": [[{ "node": "Append or Update in Sheet", "type": "main", "index": 0 }]]
+    },
+    "Append or Update in Sheet": {
+      "main": [[{ "node": "Collapse to One Run", "type": "main", "index": 0 }]]
+    },
+    "Collapse to One Run": {
+      "main": [[{ "node": "Export Sheet as Excel", "type": "main", "index": 0 }]]
+    },
+    "Export Sheet as Excel": {
+      "main": [[{ "node": "Email Excel Report", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
