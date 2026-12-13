@@ -3,6 +3,70 @@
   "nodes": [
     {
       "parameters": {
+        "content": "## \ud83d\udd0d Main Search Pipeline\nRuns daily (or on demand). Reads the AI-derived search profile + your manual location/recency settings, then scrapes LinkedIn via Apify.",
+        "height": 316,
+        "width": 1080,
+        "color": 4
+      },
+      "id": "note_main_pipeline",
+      "name": "Note - Main Search Pipeline",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -128,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## \ud83e\udde0 CV \u2192 Search Profile\nRun manually whenever your CV changes. Claude reads your CV and derives target job titles + experience level (and saves the raw CV text) to the Profile sheet tab.",
+        "height": 316,
+        "width": 1532,
+        "color": 6
+      },
+      "id": "note_cv_profile",
+      "name": "Note - CV to Search Profile",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## \u2b50 Fit Scoring\nScores every scraped job (0-100) against your CV using Claude (Haiku, since this runs once per job), with a one-line reason -- written to the sheet alongside each posting.",
+        "height": 284,
+        "width": 716,
+        "color": 3
+      },
+      "id": "note_fit_scoring",
+      "name": "Note - Fit Scoring",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        976,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## \ud83d\udcca Save, Export & Notify\nDedupes into the Jobs sheet (matched on Job ID), then exports the whole sheet as .xlsx and emails it.",
+        "height": 300,
+        "width": 900,
+        "color": 5
+      },
+      "id": "note_save_export",
+      "name": "Note - Save Export Notify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        -80
+      ]
+    },
+    {
+      "parameters": {
         "rule": {
           "interval": [
             {
@@ -17,8 +81,8 @@
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
-        -48,
-        -432
+        -320,
+        -208
       ]
     },
     {
@@ -28,8 +92,8 @@
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
-        80,
-        240
+        -352,
+        -32
       ]
     },
     {
@@ -46,7 +110,7 @@
               "id": "p3",
               "name": "rows",
               "type": "number",
-              "value": 50
+              "value": 20
             },
             {
               "id": "p4",
@@ -63,8 +127,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        0,
-        96
+        -64,
+        -128
       ],
       "notes": "jobLocation/rows/publishedAt stay manual. jobTitle and experience level now come from the AI-derived Search Profile (see 'Build Search Profile' flow) via the Read Search Profile + Combine Params nodes."
     },
@@ -78,7 +142,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ {\n  \"titles\": $json.jobTitle.split(',').map(s => s.trim()),\n  \"locations\": $json.jobLocation.split(',').map(s => s.trim()),\n  \"rows\": $json.rows,\n  \"publishedAt\": $json.publishedAt,\n  \"experienceLevels\": [$json.experienceLevelCode]\n} }}",
         "options": {
-          "timeout": 180000
+          "timeout": 500000
         }
       },
       "id": "9c8769bc-7590-4350-91de-c2f3eb65ee34",
@@ -86,8 +150,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        736,
-        208
+        624,
+        -128
       ],
       "credentials": {
         "httpHeaderAuth": {
@@ -99,20 +163,20 @@
     },
     {
       "parameters": {
-        "jsCode": "const items = $input.all();\nreturn items.map(item => {\n  const job = item.json;\n  return {\n    json: {\n      jobId: job.id,\n      title: job.title,\n      company: job.companyName,\n      location: job.location,\n      workType: job.workType || '',\n      contractType: job.contractType || '',\n      postedTime: job.postedTime || '',\n      publishedAt: job.publishedAt || '',\n      applyLink: job.applyUrl || job.jobUrl,\n      jobUrl: job.jobUrl,\n      dateAdded: new Date().toISOString().slice(0, 10)\n    }\n  };\n});"
+        "jsCode": "const items = $input.all();\nreturn items.map(item => {\n  const job = item.json;\n  return {\n    json: {\n      jobId: job.id,\n      title: job.title,\n      company: job.companyName,\n      location: job.location,\n      workType: job.workType || '',\n      contractType: job.contractType || '',\n      postedTime: job.postedTime || '',\n      publishedAt: job.publishedAt || '',\n      description: (job.description || '').slice(0, 2000),\n      applyLink: job.applyUrl || job.jobUrl,\n      jobUrl: job.jobUrl,\n      dateAdded: new Date().toISOString().slice(0, 10)\n    }\n  };\n});"
       },
       "id": "80f7078b-1301-4a77-9b2a-1cb691e98ff0",
       "name": "Normalize Jobs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        976,
-        208
+        816,
+        -128
       ]
     },
     {
       "parameters": {
-        "operation": "appendOrUpdate",
+        "operation": "append",
         "documentId": {
           "__rl": true,
           "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
@@ -126,7 +190,6 @@
         "columns": {
           "mappingMode": "defineBelow",
           "value": {
-            "Job ID": "={{ $json.jobId }}",
             "Title": "={{ $json.title }}",
             "Company": "={{ $json.company }}",
             "Location": "={{ $json.location }}",
@@ -135,15 +198,18 @@
             "Posted ": "={{ $json.postedTime }}",
             "Apply Link": "={{ $json.applyLink }}",
             "LinkedIn URL": "={{ $json.jobUrl }}",
-            "Date Added": "={{ $json.dateAdded }}"
+            "Date Added": "={{ $json.dateAdded }}",
+            "Fit Score": "={{ $json.fitScore }}",
+            "Fit Reason": "={{ $json.fitReason }}",
+            " Job ID": "={{ $json.jobId }}"
           },
           "matchingColumns": [
             "Job ID"
           ],
           "schema": [
             {
-              "id": "Job ID",
-              "displayName": "Job ID",
+              "id": " Job ID",
+              "displayName": " Job ID",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -240,6 +306,26 @@
               "type": "string",
               "canBeUsedToMatch": true,
               "removed": false
+            },
+            {
+              "id": "Fit Score",
+              "displayName": "Fit Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Fit Reason",
+              "displayName": "Fit Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
             }
           ],
           "attemptToConvertTypes": false,
@@ -252,8 +338,8 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        1216,
-        208
+        1792,
+        32
       ],
       "credentials": {
         "googleSheetsOAuth2Api": {
@@ -273,8 +359,8 @@
       "type": "n8n-nodes-base.aggregate",
       "typeVersion": 1,
       "position": [
-        1456,
-        208
+        2032,
+        32
       ]
     },
     {
@@ -299,8 +385,8 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        1696,
-        208
+        2240,
+        32
       ],
       "credentials": {
         "googleDriveOAuth2Api": {
@@ -333,8 +419,8 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        1936,
-        208
+        2480,
+        32
       ],
       "credentials": {
         "gmailOAuth2": {
@@ -356,25 +442,15 @@
           "value": "Profile",
           "mode": "name"
         },
-        "filtersUI": {
-          "values": [
-            {
-              "lookupColumn": "Key",
-              "lookupValue": "current"
-            }
-          ]
-        },
-        "options": {
-          "returnFirstMatch": true
-        }
+        "options": {}
       },
       "id": "sheets_read_profile",
       "name": "Read Search Profile",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        256,
-        96
+        112,
+        -128
       ],
       "credentials": {
         "googleSheetsOAuth2Api": {
@@ -417,6 +493,12 @@
               "name": "experienceLevelCode",
               "type": "string",
               "value": "={{ $json['Experience Level Code'] }}"
+            },
+            {
+              "id": "c6",
+              "name": "cvText",
+              "type": "string",
+              "value": "={{ $json['CV Text'] }}"
             }
           ]
         },
@@ -427,8 +509,8 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        496,
-        208
+        336,
+        -128
       ]
     },
     {
@@ -450,7 +532,7 @@
               "id": "cv1",
               "name": "cvText",
               "type": "string",
-              "value": "PASTE YOUR FULL CV TEXT HERE. Update this field whenever your CV changes, then re-run this 'Build Search Profile' flow."
+              "value": "ABHILASH NATH\nCloud Infrastructure Engineer | Cloud & DevSecOps Engineer\nKuala Lumpur, Malaysia | +60 11-7239-3294 | er.abhilashnath@gmail.com | linkedin.com/in/abhilashnath-3b6521290\nPROFESSIONAL SUMMARY\nCloud Infrastructure Engineer with 7+ years of IT experience, including 3 years specializing in AWS cloud and DevSecOps engineering. Skilled in Infrastructure-as-Code (Terraform), AWS Landing Zone and multi-account architecture, Kubernetes (Amazon EKS), and CI/CD and GitOps automation. Strong operational foundation in production support, application support, incident management, and infrastructure management for enterprise clients. Experienced in data centre-to-cloud migration, FinOps and cost optimization, IAM, VPC networking, and disaster recovery, with hands-on expertise in Scalr and Flexera for infrastructure governance and cloud cost/license management.\n\nEXPERIENCE\nCloud Infrastructure / DevSecOps Engineer \u2014 Accenture (Client: Allianz)\nJun 2025 \u2013 Present | Kuala Lumpur, Malaysia\n\u2022\tProvision and configure core AWS cloud infrastructure, including Amazon EKS clusters and supporting services, for enterprise client environments.\n\u2022\tDesign and manage AWS Landing Zone and multi-account architecture, including account provisioning, VPC design, and IAM role configuration.\n\u2022\tAuthor and maintain Terraform Infrastructure-as-Code modules, orchestrated through Scalr, for reusable and reproducible cloud provisioning.\n\u2022\tBuild and manage CI/CD pipelines and GitOps workflows using GitLab, ArgoCD, and Git/GitHub to automate deployments.\n\u2022\tAdminister platform tooling \u2014 GitLab, Jenkins, ArgoCD, Nexus, and Keycloak \u2014 supporting engineering and delivery teams.\n\u2022\tLead execution of infrastructure migration from on-premises data centers to AWS cloud.\n\u2022\tDrive FinOps and cost optimization using Flexera, Kubecost, and CloudWatch, and maintain observability with Dynatrace.\n\u2022\tHandle incident response, deployment and upgrade support, and backup & disaster recovery setup.\nSenior Analyst, Cloud DevOps Engineer \u2014 Accenture\nNov 2024 \u2013 Jun 2025 | Pune / Pimpri-Chinchwad, India\n\n\u2022\tBuilt and maintained CI/CD pipelines to automate deployment of client workloads. \n\u2022\tSupported cloud infrastructure operations and DevOps tooling as part of the platform engineering team.\nIT Analyst \u2014 Tata Consultancy Services\nAug 2023 - Nov 2024 | Kolkata, India\n\n\u2022\tManaged infrastructure operations and incident management for enterprise client engagements, ensuring service availability and adherence to SLAs.\n\u2022\tHands-on experience in OpenShift Kubernetes, Docker, and Azure cloud services.\n\u2022\tHandled production and application support, troubleshooting issues and coordinating resolution across teams.\n\u2022\tParticipated in maintaining, designing, and implementing disaster recovery plans and annual DR exercises, ensuring business continuity and reducing potential losses in the event of system failures\n\u2022\tDeveloped Splunk dashboards and set up alerting systems for operations teams; also used the ITRS tool for log monitoring.\nSenior Software Engineer \u2014 Tata Consultancy Services\nJan 2020 \u2013 Aug 2023 | Kolkata, India\n\n\u2022\tProvided application and production support, resolving user and system issues within defined SLAs.\n\u2022\tSupported infrastructure management and incident-handling activities, building a strong operational foundation.\n\u2022\tBuilt on AutoSys scripting for job scheduling and server restarts.\n\u2022\tDelivered production support and application support for business-critical enterprise systems, maintaining uptime and performance.\n\u2022\tLed incident management \u2014 triaging, diagnosing, and resolving production incidents, and driving root-cause analysis to prevent recurrence.\n\u2022\tPerformed infrastructure management, including monitoring, maintenance, and support of on-premises and hosted environments.\n\u2022\tGood knowledge of online channels and front-end banking applications.\nSoftware Developer \u2014 FCI CCM\nJan 2019 \u2013 Jan 2020 | Mumbai, India\n\n\u2022\tOrchestrated the development and execution of innovative flow designs to develop and maintain the GMC tool and automated many jobs using shell scripts.\n\u2022\tDesigned and implemented different flows for new requirements for Customer communication management for business using the GMC tool.\n\u2022\tWorked for the client, Bank of Baroda, Mumbai, Datacentre, as an on-site resource to develop and maintain the GMC Inspire tool.\nSKILLS\n\u2022\tCloud Platforms: AWS (EC2, EKS, IAM, VPC, S3, CloudWatch, Landing Zone, Organizations), Multi-Account Architecture, DC-to-Cloud Migration\n\u2022\tInfrastructure as Code: Terraform, Scalr, GitOps, CI/CD Pipeline Design, Reusable IaC Modules\n\u2022\tContainers & Orchestration: Kubernetes, Amazon EKS, Docker, ArgoCD\n\u2022\tCI/CD & Platform Tools: GitLab CI/CD, Jenkins, ArgoCD, Nexus, Keycloak, Git/GitHub\n\u2022\tFinOps & Observability: Flexera, Kubecost, CloudWatch, Dynatrace, Cost Monitoring & Optimization\n\u2022\tSecurity & Operations: DevSecOps, IAM Role Management, Incident Response, Backup & Disaster Recovery\n\u2022\tIT Operations: Production Support, Application Support, Incident Management, Infrastructure Management, SLA Management\nEDUCATION\n\u2022\tGandhi Engineering College (GEC), Bhubaneswar\nBachelor of Technology, Computer Science\n\u2022\tGM University, Sambalpur, Odisha, India\nHigher secondary education\nCERTIFICATION\n\u2022\t3X Microsoft Azure Certified, AZ-900, AZ-204, AZ-400\n\n\t\t\t\n"
             }
           ]
         },
@@ -496,7 +578,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ { \"model\": \"claude-sonnet-5\", \"max_tokens\": 1024, \"temperature\": 0, \"messages\": [ { \"role\": \"user\", \"content\": $json.prompt } ] } }}",
+        "jsonBody": "={{ { \"model\": \"claude-sonnet-5\", \"max_tokens\": 1024, \"messages\": [ { \"role\": \"user\", \"content\": $json.prompt } ] } }}",
         "options": {
           "timeout": 60000
         }
@@ -519,7 +601,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const resp = $input.first().json;\nlet text = resp.content[0].text;\ntext = text.replace(/```json/gi, '').replace(/```/g, '').trim();\nconst profile = JSON.parse(text);\nreturn [{\n  json: {\n    Key: 'current',\n    Titles: profile.titles.join(', '),\n    'Experience Level Code': profile.experienceLevelCode,\n    Keywords: (profile.keywords || []).join(', '),\n    'Updated At': new Date().toISOString()\n  }\n}];"
+        "jsCode": "const resp = $input.first().json;\nconst cvText = $('CV Text').first().json.cvText;\nlet text = resp.content[0].text;\ntext = text.replace(/```json/gi, '').replace(/```/g, '').trim();\nconst profile = JSON.parse(text);\nreturn [{\n  json: {\n    Key: 'current',\n    Titles: profile.titles.join(', '),\n    'Experience Level Code': profile.experienceLevelCode,\n    Keywords: (profile.keywords || []).join(', '),\n    'CV Text': cvText,\n    'Updated At': new Date().toISOString()\n  }\n}];"
       },
       "id": "code_parse_profile",
       "name": "Parse Profile JSON",
@@ -532,7 +614,7 @@
     },
     {
       "parameters": {
-        "operation": "appendOrUpdate",
+        "operation": "append",
         "documentId": {
           "__rl": true,
           "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
@@ -545,16 +627,79 @@
         },
         "columns": {
           "mappingMode": "defineBelow",
-          "matchingColumns": [
-            "Key"
-          ],
           "value": {
             "Key": "={{ $json.Key }}",
             "Titles": "={{ $json.Titles }}",
             "Experience Level Code": "={{ $json['Experience Level Code'] }}",
             "Keywords": "={{ $json.Keywords }}",
+            "CV Text": "={{ $json['CV Text'] }}",
             "Updated At": "={{ $json['Updated At'] }}"
-          }
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Key",
+              "displayName": "Key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Titles",
+              "displayName": "Titles",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Experience Level Code",
+              "displayName": "Experience Level Code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Keywords",
+              "displayName": "Keywords",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CV Text",
+              "displayName": "CV Text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Updated At",
+              "displayName": "Updated At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
         },
         "options": {}
       },
@@ -573,6 +718,72 @@
         }
       },
       "notes": "Writes/overwrites the single 'current' row in the 'Profile' tab. Create this tab first with header row: Key | Titles | Experience Level Code | Keywords | Updated At."
+    },
+    {
+      "parameters": {
+        "jsCode": "const cv = $('Combine Params').first().json.cvText || '';\nreturn $input.all().map(item => {\n  const job = item.json;\n  const prompt = `You are a career assistant scoring how well a job posting fits a candidate. Output ONLY a single valid JSON object (no markdown code fences, no explanation): {\"fitScore\": <integer 0-100>, \"fitReason\": \"<one concise sentence explaining the score>\"}\n\nCandidate CV:\n${cv}\n\nJob posting:\nTitle: ${job.title}\nCompany: ${job.company}\nLocation: ${job.location}\nDescription: ${job.description || ''}`;\n  return { json: { ...job, prompt } };\n});"
+      },
+      "id": "code_build_fit_prompt",
+      "name": "Build Fit Scoring Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        -32
+      ],
+      "notes": "Pulls CV text from the Combine Params node (set earlier in this same run from the Profile sheet) and builds one scoring prompt per scraped job."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"model\": \"claude-haiku-4-5-20251001\", \"max_tokens\": 300, \"messages\": [ { \"role\": \"user\", \"content\": $json.prompt } ] } }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http_claude_score",
+      "name": "Ask Claude to Score Fit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1248,
+        -32
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Anthropic API Key"
+        }
+      },
+      "notes": "Runs once per scraped job this run -- uses Haiku (cheaper/faster) rather than Sonnet since this is a high-volume-per-run call, unlike the once-in-a-while CV profile parse. Reuses the same x-api-key Anthropic credential as 'Ask Claude to Analyze CV'."
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = $input.all();\nconst originals = $('Build Fit Scoring Prompt').all();\nreturn results.map((item, i) => {\n  const original = originals[i].json;\n  let text = item.json.content[0].text;\n  text = text.replace(/```json/gi, '').replace(/```/g, '').trim();\n  const parsed = JSON.parse(text);\n  const { prompt, ...job } = original;\n  return { json: { ...job, fitScore: parsed.fitScore, fitReason: parsed.fitReason } };\n});"
+      },
+      "id": "code_parse_fit_score",
+      "name": "Parse Fit Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1456,
+        -32
+      ],
+      "notes": "Re-attaches original job fields (lost when the HTTP node replaced them with Claude's response) by index-matching back to 'Build Fit Scoring Prompt', then merges in the parsed fitScore/fitReason."
     }
   ],
   "connections": {
@@ -624,7 +835,7 @@
       "main": [
         [
           {
-            "node": "Append or Update in Sheet",
+            "node": "Build Fit Scoring Prompt",
             "type": "main",
             "index": 0
           }
@@ -735,6 +946,39 @@
         [
           {
             "node": "Save Search Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Fit Scoring Prompt": {
+      "main": [
+        [
+          {
+            "node": "Ask Claude to Score Fit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Claude to Score Fit": {
+      "main": [
+        [
+          {
+            "node": "Parse Fit Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Fit Score": {
+      "main": [
+        [
+          {
+            "node": "Append or Update in Sheet",
             "type": "main",
             "index": 0
           }
