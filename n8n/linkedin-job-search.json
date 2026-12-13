@@ -6,39 +6,36 @@
         "rule": {
           "interval": [
             {
-              "field": "days",
-              "daysInterval": 1,
-              "triggerAtHour": 8
+              "triggerAtHour": 12,
+              "triggerAtMinute": 58
             }
           ]
         }
       },
-      "id": "trigger_schedule",
+      "id": "8d6524bf-742c-4b97-8ae5-42773b8da5e5",
       "name": "Daily Schedule",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [0, 0]
+      "position": [
+        -48,
+        -432
+      ]
     },
     {
       "parameters": {},
-      "id": "trigger_manual",
+      "id": "49e7b4ab-37c6-4da7-bda0-50e8921886ac",
       "name": "Manual Run",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [0, 180]
+      "position": [
+        80,
+        240
+      ]
     },
     {
       "parameters": {
-        "mode": "manual",
-        "duplicateItem": false,
         "assignments": {
           "assignments": [
-            {
-              "id": "p1",
-              "name": "jobTitle",
-              "type": "string",
-              "value": "Software Engineer, Backend Engineer"
-            },
             {
               "id": "p2",
               "name": "jobLocation",
@@ -56,22 +53,20 @@
               "name": "publishedAt",
               "type": "string",
               "value": "r604800"
-            },
-            {
-              "id": "p5",
-              "name": "experience",
-              "type": "number",
-              "value": 5
             }
           ]
-        }
+        },
+        "options": {}
       },
-      "id": "set_params",
+      "id": "16a14bbd-e9a8-4393-b8fd-f79ca09732d1",
       "name": "Search Params",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [260, 90],
-      "notes": "jobTitle / jobLocation accept comma-separated lists (each title x location combo counts as one Apify search). publishedAt uses LinkedIn's time-posted codes: r86400=24h, r604800=past week, r2592000=past month, \"\"=any time. experience is your years of experience, mapped to a LinkedIn experience-level filter downstream."
+      "position": [
+        0,
+        96
+      ],
+      "notes": "jobLocation/rows/publishedAt stay manual. jobTitle and experience level now come from the AI-derived Search Profile (see 'Build Search Profile' flow) via the Read Search Profile + Combine Params nodes."
     },
     {
       "parameters": {
@@ -81,33 +76,39 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ {\n  \"titles\": $json.jobTitle.split(',').map(s => s.trim()),\n  \"locations\": $json.jobLocation.split(',').map(s => s.trim()),\n  \"rows\": $json.rows,\n  \"publishedAt\": $json.publishedAt,\n  \"experienceLevels\": [$json.experience >= 10 ? \"5\" : $json.experience >= 5 ? \"4\" : $json.experience >= 2 ? \"3\" : $json.experience >= 1 ? \"2\" : \"1\"]\n} }}",
+        "jsonBody": "={{ {\n  \"titles\": $json.jobTitle.split(',').map(s => s.trim()),\n  \"locations\": $json.jobLocation.split(',').map(s => s.trim()),\n  \"rows\": $json.rows,\n  \"publishedAt\": $json.publishedAt,\n  \"experienceLevels\": [$json.experienceLevelCode]\n} }}",
         "options": {
           "timeout": 180000
         }
       },
-      "id": "http_apify",
+      "id": "9c8769bc-7590-4350-91de-c2f3eb65ee34",
       "name": "Run Apify LinkedIn Scraper",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [500, 90],
+      "position": [
+        736,
+        208
+      ],
       "credentials": {
         "httpHeaderAuth": {
           "id": "",
           "name": "Apify API Token"
         }
       },
-      "notes": "Credential must send header: Authorization: Bearer <your Apify API token>. Create under n8n Credentials > Header Auth, name it 'Apify API Token', Name=Authorization, Value=Bearer <token>. NOTE: multiple titles/locations multiply the number of searches run (title count x location count), each costing up to 'rows' results against the sync timeout below -- keep rows modest if you widen title/location lists."
+      "notes": "Credential must send header: Authorization: Bearer <your Apify API token>. Create under n8n Credentials > Header Auth, name it 'Apify API Token', Name=Authorization, Value=Bearer <token>."
     },
     {
       "parameters": {
         "jsCode": "const items = $input.all();\nreturn items.map(item => {\n  const job = item.json;\n  return {\n    json: {\n      jobId: job.id,\n      title: job.title,\n      company: job.companyName,\n      location: job.location,\n      workType: job.workType || '',\n      contractType: job.contractType || '',\n      postedTime: job.postedTime || '',\n      publishedAt: job.publishedAt || '',\n      applyLink: job.applyUrl || job.jobUrl,\n      jobUrl: job.jobUrl,\n      dateAdded: new Date().toISOString().slice(0, 10)\n    }\n  };\n});"
       },
-      "id": "code_normalize",
+      "id": "80f7078b-1301-4a77-9b2a-1cb691e98ff0",
       "name": "Normalize Jobs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [740, 90]
+      "position": [
+        976,
+        208
+      ]
     },
     {
       "parameters": {
@@ -124,7 +125,6 @@
         },
         "columns": {
           "mappingMode": "defineBelow",
-          "matchingColumns": ["Job ID"],
           "value": {
             "Job ID": "={{ $json.jobId }}",
             "Title": "={{ $json.title }}",
@@ -132,25 +132,136 @@
             "Location": "={{ $json.location }}",
             "Work Type": "={{ $json.workType }}",
             "Contract Type": "={{ $json.contractType }}",
-            "Posted": "={{ $json.postedTime }}",
+            "Posted ": "={{ $json.postedTime }}",
             "Apply Link": "={{ $json.applyLink }}",
             "LinkedIn URL": "={{ $json.jobUrl }}",
             "Date Added": "={{ $json.dateAdded }}"
-          }
-        }
+          },
+          "matchingColumns": [
+            "Job ID"
+          ],
+          "schema": [
+            {
+              "id": "Job ID",
+              "displayName": "Job ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Work Type",
+              "displayName": "Work Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Contract Type",
+              "displayName": "Contract Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Posted ",
+              "displayName": "Posted ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Apply Link",
+              "displayName": "Apply Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "LinkedIn URL",
+              "displayName": "LinkedIn URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Date Added",
+              "displayName": "Date Added",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
       },
-      "id": "sheets_append",
+      "id": "ec7ec2db-03af-4996-9f17-df5c229d83d1",
       "name": "Append or Update in Sheet",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "position": [980, 90],
+      "position": [
+        1216,
+        208
+      ],
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "",
           "name": "Google Sheets account"
         }
       },
-      "notes": "After import: open this node, pick your Google Sheets credential, select your actual sheet/tab, and re-map the columns using the UI column picker (the column list above is a template). Make sure 'Job ID' is set as the matching column so re-runs update instead of duplicating. Re-selecting the sheet via the picker resets Operation/Columns -- re-set Operation to 'Append or Update Row' afterwards if that happens."
+      "notes": "After import: open this node, pick your Google Sheets credential, select your actual sheet/tab, and re-map the columns using the UI column picker (the column list above is a template). Make sure 'Job ID' is set as the matching column so re-runs update instead of duplicating."
     },
     {
       "parameters": {
@@ -161,12 +272,13 @@
       "name": "Collapse to One Run",
       "type": "n8n-nodes-base.aggregate",
       "typeVersion": 1,
-      "position": [1220, 90],
-      "notes": "Without this, the export+email nodes below would run once PER job row appended this run (n8n action nodes execute once per input item), sending one duplicate email per new job. This collapses N appended rows into a single item so export+email fires at most once per workflow run."
+      "position": [
+        1456,
+        208
+      ]
     },
     {
       "parameters": {
-        "resource": "file",
         "operation": "download",
         "fileId": {
           "__rl": true,
@@ -179,25 +291,27 @@
               "sheetsToFormat": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             }
           }
-        }
+        },
+        "resource": "file"
       },
       "id": "drive_export",
       "name": "Export Sheet as Excel",
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
-      "position": [1460, 90],
+      "position": [
+        1696,
+        208
+      ],
       "credentials": {
         "googleDriveOAuth2Api": {
           "id": "",
           "name": "Google Drive account"
         }
       },
-      "notes": "Downloads the whole Google Sheet (same file ID as the Sheets node above), converted to .xlsx via Google Drive's export API. Needs its own Google Drive OAuth2 credential (same Google account as Sheets is fine, but it's a separate credential entry in n8n). Limitation: only fires if >=1 new job was appended this run -- on a zero-new-jobs run, no email goes out."
+      "notes": "After import/update: select your Google Drive OAuth2 credential (same Google account as the Sheets credential works fine, but Drive needs its own credential entry)."
     },
     {
       "parameters": {
-        "resource": "message",
-        "operation": "send",
         "sendTo": "REPLACE_WITH_RECIPIENT_EMAIL@example.com",
         "subject": "=LinkedIn Job Search Results - {{ $now.format('yyyy-MM-dd') }}",
         "message": "Attached is the current full export of the LinkedIn Job Search Google Sheet.",
@@ -209,50 +323,428 @@
               }
             ]
           }
-        }
+        },
+        "resource": "message",
+        "operation": "send"
       },
       "id": "gmail_send",
       "name": "Email Excel Report",
+      "webhookId": "c5dadc70-d180-461d-bdc3-6ca12af4a6ec",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
-      "position": [1700, 90],
+      "position": [
+        1936,
+        208
+      ],
       "credentials": {
         "gmailOAuth2": {
           "id": "",
           "name": "Gmail account"
         }
       },
-      "notes": "Needs a Gmail OAuth2 credential (the sending account). Set sendTo to your real recipient address."
+      "notes": "Select your Gmail OAuth2 credential after import/update."
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Profile",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Key",
+              "lookupValue": "current"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "sheets_read_profile",
+      "name": "Read Search Profile",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        256,
+        96
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Reads the AI-derived job titles + experience level from the 'Profile' tab (written by the 'Build Search Profile' flow below). Run that flow at least once before running the main search, or this will come back empty."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "jobTitle",
+              "type": "string",
+              "value": "={{ $json.Titles }}"
+            },
+            {
+              "id": "c2",
+              "name": "jobLocation",
+              "type": "string",
+              "value": "={{ $('Search Params').first().json.jobLocation }}"
+            },
+            {
+              "id": "c3",
+              "name": "rows",
+              "type": "number",
+              "value": "={{ $('Search Params').first().json.rows }}"
+            },
+            {
+              "id": "c4",
+              "name": "publishedAt",
+              "type": "string",
+              "value": "={{ $('Search Params').first().json.publishedAt }}"
+            },
+            {
+              "id": "c5",
+              "name": "experienceLevelCode",
+              "type": "string",
+              "value": "={{ $json['Experience Level Code'] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set_combine_params",
+      "name": "Combine Params",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        496,
+        208
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "trigger_build_profile",
+      "name": "Build Search Profile",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cv1",
+              "name": "cvText",
+              "type": "string",
+              "value": "PASTE YOUR FULL CV TEXT HERE. Update this field whenever your CV changes, then re-run this 'Build Search Profile' flow."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set_cv_text",
+      "name": "CV Text",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        256,
+        464
+      ],
+      "notes": "Paste your CV as plain text into the cvText field. This only needs updating when your CV changes -- the main daily search does not re-read this."
+    },
+    {
+      "parameters": {
+        "jsCode": "const cv = $input.first().json.cvText;\nconst prompt = `You are a career assistant. Read the candidate's CV below and output ONLY a single valid JSON object (no markdown code fences, no explanation) with exactly these fields:\n\n{\n  \"titles\": [\"3 to 5 LinkedIn-searchable job title strings that best match this candidate, most relevant first\"],\n  \"experienceLevelCode\": \"one of 1=Internship, 2=Entry level, 3=Associate, 4=Mid-Senior level, 5=Director, 6=Executive - pick the single best match for this candidate's seniority\",\n  \"keywords\": [\"5 to 10 key technical or professional skills mentioned in the CV\"]\n}\n\nCV:\n${cv}`;\n\nreturn [{ json: { prompt } }];"
+      },
+      "id": "code_build_prompt",
+      "name": "Build CV Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"model\": \"claude-sonnet-5\", \"max_tokens\": 1024, \"temperature\": 0, \"messages\": [ { \"role\": \"user\", \"content\": $json.prompt } ] } }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http_claude_cv",
+      "name": "Ask Claude to Analyze CV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        736,
+        464
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Anthropic API Key"
+        }
+      },
+      "notes": "Credential must send header: x-api-key: <your Anthropic API key> (NOT 'Bearer ...' -- Anthropic's API uses a raw key in x-api-key, unlike Apify's Bearer scheme). Get a key at console.anthropic.com. Create under n8n Credentials > Header Auth, Name=x-api-key, Value=<key>."
+    },
+    {
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nlet text = resp.content[0].text;\ntext = text.replace(/```json/gi, '').replace(/```/g, '').trim();\nconst profile = JSON.parse(text);\nreturn [{\n  json: {\n    Key: 'current',\n    Titles: profile.titles.join(', '),\n    'Experience Level Code': profile.experienceLevelCode,\n    Keywords: (profile.keywords || []).join(', '),\n    'Updated At': new Date().toISOString()\n  }\n}];"
+      },
+      "id": "code_parse_profile",
+      "name": "Parse Profile JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Profile",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Key"
+          ],
+          "value": {
+            "Key": "={{ $json.Key }}",
+            "Titles": "={{ $json.Titles }}",
+            "Experience Level Code": "={{ $json['Experience Level Code'] }}",
+            "Keywords": "={{ $json.Keywords }}",
+            "Updated At": "={{ $json['Updated At'] }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "sheets_save_profile",
+      "name": "Save Search Profile",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1216,
+        464
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Writes/overwrites the single 'current' row in the 'Profile' tab. Create this tab first with header row: Key | Titles | Experience Level Code | Keywords | Updated At."
     }
   ],
   "connections": {
     "Daily Schedule": {
-      "main": [[{ "node": "Search Params", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Search Params",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Manual Run": {
-      "main": [[{ "node": "Search Params", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Search Params",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Search Params": {
-      "main": [[{ "node": "Run Apify LinkedIn Scraper", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Read Search Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Run Apify LinkedIn Scraper": {
-      "main": [[{ "node": "Normalize Jobs", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Normalize Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Normalize Jobs": {
-      "main": [[{ "node": "Append or Update in Sheet", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Append or Update in Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Append or Update in Sheet": {
-      "main": [[{ "node": "Collapse to One Run", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Collapse to One Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Collapse to One Run": {
-      "main": [[{ "node": "Export Sheet as Excel", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Export Sheet as Excel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Export Sheet as Excel": {
-      "main": [[{ "node": "Email Excel Report", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Email Excel Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Search Profile": {
+      "main": [
+        [
+          {
+            "node": "Combine Params",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Params": {
+      "main": [
+        [
+          {
+            "node": "Run Apify LinkedIn Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Search Profile": {
+      "main": [
+        [
+          {
+            "node": "CV Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CV Text": {
+      "main": [
+        [
+          {
+            "node": "Build CV Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build CV Prompt": {
+      "main": [
+        [
+          {
+            "node": "Ask Claude to Analyze CV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Claude to Analyze CV": {
+      "main": [
+        [
+          {
+            "node": "Parse Profile JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Profile JSON": {
+      "main": [
+        [
+          {
+            "node": "Save Search Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "binaryMode": "separate"
   }
 }
